@@ -47,12 +47,13 @@
 <main id="dashboard">
   <section class="card"><h2>Limite de conducere – estimare</h2>
     <div class="grid">
-      <div class="metric"><span>Conducere azi</span><strong id="daily">00:00</strong><span>din 09:00 standard</span></div>
+      <div class="metric"><span>Conducere zilnică</span><strong id="daily">00:00</strong><span id="dailyNote">din 09:00</span></div>
       <div class="metric"><span>Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56:00</span></div>
       <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90:00</span></div>
       <div class="metric"><span>Pauză după condus</span><strong id="breakDue">00:00</strong><span>până la pragul de 4:30</span></div>
+      <div class="metric" style="grid-column:1/-1"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
     </div>
-    <div class="notice">Valorile sunt calculate numai din activitățile înregistrate în această aplicație. Verifică întotdeauna tahograful și documentele oficiale.</div>
+    <div class="notice">Valorile sunt calculate numai din activitățile înregistrate în această aplicație. Verifică întotdeauna tahograful și documentele oficiale. Conducerea zilnică se numără de la ultima odihnă de cel puțin 9 h; o pauză de 9 h fără nicio înregistrare se socotește odihnă.</div>
   </section>
   <section class="card"><h2>Progres limite</h2>
     <div class="row"><span>Limită zilnică standard</span><b id="dailyPct">0%</b></div><div class="bar"><i id="dailyBar"></i></div>
@@ -74,7 +75,7 @@
   </section>
 </main>
 <main id="history" class="hidden">
-  <section class="card"><h2>Istoric activități</h2><div class="actions"><button id="exportBtn">Exportă CSV</button><button id="clearBtn">Șterge istoricul</button></div><div id="entries" style="margin-top:12px"></div></section>
+  <section class="card"><h2>Istoric activități</h2><div class="actions"><button id="exportBtn">Exportă CSV</button><button id="importBtn">Importă CSV</button><button id="clearBtn">Șterge istoricul</button></div><input type="file" id="importFile" accept=".csv,text/csv" class="hidden"><div id="entries" style="margin-top:12px"></div></section>
 </main>
 <footer>Instrument orientativ, nu înlocuiește tahograful omologat, cardul conducătorului sau verificarea legislației aplicabile.</footer>
 <script>
@@ -95,13 +96,39 @@ function stopActivity(ask=true){if(!active)return;if(ask&&!confirm("Înregistrez
 function dayStart(d){let x=new Date(d);x.setHours(0,0,0,0);return x.getTime();}
 function mondayStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime();}
 function sumBetween(list,from,to,type){return list.filter(e=>e.type===type&&e.end>from&&e.start<to).reduce((s,e)=>s+Math.max(0,Math.min(e.end,to)-Math.max(e.start,from))/1000,0);}
-function continuousDriving(list){
+function buildRuns(list){
   const runs=[];
   for(const e of list.slice().sort((a,b)=>a.start-b.start)){
     const l=runs[runs.length-1];
     if(e.type==="rest"&&l&&l.type==="rest"&&e.start-l.end<=60000)l.end=Math.max(l.end,e.end);
     else runs.push({type:e.type,start:e.start,end:e.end});
   }
+  return runs;
+}
+function dailyBounds(runs,now){
+  const NINE=9*3600000,b=[runs.length?runs[0].start:0];let maxEnd=-Infinity;
+  for(const r of runs){
+    if(maxEnd>-Infinity&&r.start-maxEnd>=NINE)b.push(r.start);
+    if(r.type==="rest"&&duration(r)>=NINE/1000)b.push(r.end);
+    maxEnd=Math.max(maxEnd,r.end);
+  }
+  if(maxEnd>-Infinity&&now-maxEnd>=NINE)b.push(now);
+  return b.sort((x,y)=>x-y);
+}
+function extUsed(list,b,week){let n=0;for(let k=0;k<b.length-1;k++)if(b[k]>=week&&b[k+1]>b[k]&&sumBetween(list,b[k],b[k+1],"driving")>9*3600)n++;return n;}
+function weeklyRest(runs,now){
+  const D=24*3600000;let best=null,maxEnd=-Infinity;
+  for(const r of runs){
+    if(maxEnd>-Infinity&&r.start-maxEnd>=D)best={end:r.start,len:r.start-maxEnd};
+    if(r.type==="rest"&&r.end-r.start>=D)best={end:r.end,len:r.end-r.start};
+    maxEnd=Math.max(maxEnd,r.end);
+  }
+  if(maxEnd>-Infinity&&now-maxEnd>=D)best={end:now,len:now-maxEnd};
+  return best;
+}
+function parseCsv(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===","){r.push(c);c=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&t[i+1]==="\n")i++;r.push(c);rows.push(r);r=[];c=""}else c+=ch}if(c!==""||r.length){r.push(c);rows.push(r)}return rows}
+function continuousDriving(list){
+  const runs=buildRuns(list);
   let cont=0,pend=false;
   for(const r of runs){
     const d=duration(r);
@@ -115,11 +142,16 @@ function continuousDriving(list){
 }
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
-  const day=sumBetween(list,today,now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
+  const runs=buildRuns(list), bnd=dailyBounds(runs,now), day=sumBetween(list,bnd[bnd.length-1],now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
+  const prev=extUsed(list,bnd,week),curExt=day>9*3600,tot=prev+(curExt?1:0),over=tot>2,dMax=(curExt&&!over)?10*3600:9*3600;
+  $("dailyNote").textContent=`din ${mins(dMax)} · prelungiri ${Math.min(tot,2)}/2${over?" – depășit":""}`;
+  const wr=weeklyRest(runs,now);
+  if(wr){const left=(wr.end+144*3600000-now)/1000;$("weeklyRest").textContent=left>0?mins(left):"depășit";$("weeklyRest").style.color=left>0?"":"var(--red)";$("weeklyNote").textContent=`până la 6×24 h de la ultima odihnă (${Math.floor(wr.len/3600000)} h)`;}
+  else{$("weeklyRest").textContent="—";$("weeklyNote").textContent="nicio odihnă de 24 h în istoric";}
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
   const continuous=continuousDriving(list);
-  $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));
-  [["daily",day,9*3600],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";});
+  $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";
+  [["daily",day,dMax],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";$(id+"Bar").style.background=p>=100?"var(--red)":p>=85?"var(--amber)":"var(--green)";});
   $("clock").textContent=active?fmt((now-active.start)/1000):"00:00:00";
   $("activityLabel").textContent=active?"Activitate curentă: "+labels[active.type]:"Activitate curentă: odihnă / oprit";
   $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
@@ -142,7 +174,12 @@ $("addEntry").onclick=()=>{
  entries.push({type:$("kind").value,start,end,note:$("note").value.trim()});save();$("note").value="";render();alert("Activitatea a fost adăugată.");
 };
 $("clearBtn").onclick=()=>{if(confirm("Ștergi definitiv istoricul salvat pe acest dispozitiv?")){entries=[];save();render();}};
-$("exportBtn").onclick=()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho-assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
+$("exportBtn").onclick=async()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");const file=new File(["\ufeff"+csv],"tacho-assistant-istoric.csv",{type:"text/csv"});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e.name==="AbortError")return;}}let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho-assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const rows=parseCsv((await f.text()).replace(/^\ufeff/,"")),rev=Object.fromEntries(Object.entries(labels).map(([k,v])=>[v,k]));let n=0;
+  rows.slice(1).forEach(r=>{const type=rev[r[0]],st=Date.parse(r[1]),en=Date.parse(r[2]);if(!type||isNaN(st)||isNaN(en)||en<=st||entries.some(e=>e.type===type&&e.start===st&&e.end===en))return;entries.push({type,start:st,end:en,note:r[4]||""});n++;});
+  save();render();ev.target.value="";alert(n+" activități importate.");};
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 render();tick=setInterval(render,1000);
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
