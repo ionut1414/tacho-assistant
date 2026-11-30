@@ -26,7 +26,7 @@
     .notice{font-size:12px;line-height:1.45;color:#c5d0df;background:#17263a;border-radius:12px;padding:12px;margin-top:12px}
     .log{border-top:1px solid var(--line);padding:10px 0;font-size:13px;display:flex;justify-content:space-between;gap:8px}.log:first-of-type{border:0}.danger{color:var(--red)}.ok{color:var(--green)}
     nav{display:flex;gap:8px;margin:12px 0}nav button{flex:1;background:transparent;border:1px solid var(--line);color:#cbd6e5;border-radius:11px;padding:10px 4px}nav button.active{background:#1b2b42;color:#fff;border-color:#45617f}
-    .hidden{display:none!important} footer{text-align:center;color:#71839b;font-size:11px;padding:16px 8px}
+    .del{margin-top:8px;border:1px solid #5a3340;background:transparent;color:var(--red);border-radius:9px;padding:6px 10px;font-size:12px} .hidden{display:none!important} footer{text-align:center;color:#71839b;font-size:11px;padding:16px 8px}
   </style>
 </head>
 <body>
@@ -82,7 +82,7 @@ const $=id=>document.getElementById(id);
 const labels={driving:"Condus",other:"Alte activități",availability:"Disponibilitate",rest:"Pauză / odihnă"};
 let entries=JSON.parse(localStorage.getItem("tachoEntries")||"[]");
 let active=JSON.parse(localStorage.getItem("tachoActive")||"null");
-let tick=null;
+let tick=null,histSig=null;
 const pad=n=>String(n).padStart(2,"0");
 const fmt=s=>{s=Math.max(0,Math.floor(s));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
 const mins=s=>`${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}`;
@@ -125,10 +125,13 @@ function render(){
   $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
   $("status").textContent=active?"CRONOMETRU ACTIV":"PREGĂTIT";
   document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity));
-  $("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><b>${fmt(duration(e))}</b></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';
+  const sig=entries.length+"|"+(active?active.type+active.start:"");
+  if(sig!==histSig){histSig=sig;$("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><span style="text-align:right"><b${e.live?' id="liveDur"':''}>${fmt(duration(e))}</b>${e.live?"":`<br><button class="del" data-i="${entries.indexOf(e)}">Șterge</button>`}</span></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';}
+  const ld=$("liveDur");if(ld&&active)ld.textContent=fmt((now-active.start)/1000);
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity)));
+$("entries").onclick=ev=>{const b=ev.target.closest(".del");if(!b)return;const i=+b.dataset.i,x=entries[i];if(!x||!confirm("Ștergi activitatea „"+labels[x.type]+"” din "+new Date(x.start).toLocaleString("ro-RO")+"?"))return;entries.splice(i,1);save();render();};
 $("stopBtn").onclick=()=>stopActivity();
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));["dashboard","manual","history"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab));});
 $("date").value=new Date().toISOString().slice(0,10);
