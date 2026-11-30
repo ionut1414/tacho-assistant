@@ -86,6 +86,7 @@ let tick=null;
 const pad=n=>String(n).padStart(2,"0");
 const fmt=s=>{s=Math.max(0,Math.floor(s));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
 const mins=s=>`${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}`;
+const minsUp=s=>{const m=Math.ceil(s/60);return `${pad(Math.floor(m/60))}:${pad(m%60)}`};
 function save(){localStorage.setItem("tachoEntries",JSON.stringify(entries));localStorage.setItem("tachoActive",JSON.stringify(active));}
 function allEntries(){let a=[...entries];if(active){a.push({type:active.type,start:active.start,end:Date.now(),live:true});}return a;}
 function duration(e){return Math.max(0,(e.end-e.start)/1000);}
@@ -94,22 +95,37 @@ function stopActivity(ask=true){if(!active)return;if(ask&&!confirm("Înregistrez
 function dayStart(d){let x=new Date(d);x.setHours(0,0,0,0);return x.getTime();}
 function mondayStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime();}
 function sumBetween(list,from,to,type){return list.filter(e=>e.type===type&&e.end>from&&e.start<to).reduce((s,e)=>s+Math.max(0,Math.min(e.end,to)-Math.max(e.start,from))/1000,0);}
+function continuousDriving(list){
+  const runs=[];
+  for(const e of list.slice().sort((a,b)=>a.start-b.start)){
+    const l=runs[runs.length-1];
+    if(e.type==="rest"&&l&&l.type==="rest"&&e.start-l.end<=60000)l.end=Math.max(l.end,e.end);
+    else runs.push({type:e.type,start:e.start,end:e.end});
+  }
+  let cont=0,pend=false;
+  for(const r of runs){
+    const d=duration(r);
+    if(r.type==="driving")cont+=d;
+    else if(r.type==="rest"){
+      if(d>=2700||(pend&&d>=1800)){cont=0;pend=false;}
+      else if(d>=900&&cont>0)pend=true;
+    }
+  }
+  return cont;
+}
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
   const day=sumBetween(list,today,now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
-  const recentDriving=list.filter(e=>e.type==="driving").sort((a,b)=>b.end-a.end);
-  // Current continuous driving counter is an estimate based on recorded activity sequence since latest rest/availability/other activity.
-  let continuous=0;
-  for(let i=list.length-1;i>=0;i--){let e=list[i];if(e.type==="rest"||e.type==="availability"||e.type==="other")break;if(e.type==="driving")continuous+=duration(e);}
-  $("breakDue").textContent=mins(Math.max(0,4.5*3600-continuous));
+  const continuous=continuousDriving(list);
+  $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));
   [["daily",day,9*3600],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";});
   $("clock").textContent=active?fmt((now-active.start)/1000):"00:00:00";
   $("activityLabel").textContent=active?"Activitate curentă: "+labels[active.type]:"Activitate curentă: odihnă / oprit";
   $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
   $("status").textContent=active?"CRONOMETRU ACTIV":"PREGĂTIT";
   document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity));
-  $("entries").innerHTML=entries.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"})}</span>${e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><b>${mins(duration(e))}</b></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';
+  $("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><b>${fmt(duration(e))}</b></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity)));
@@ -123,7 +139,7 @@ $("addEntry").onclick=()=>{
  entries.push({type:$("kind").value,start,end,note:$("note").value.trim()});save();$("note").value="";render();alert("Activitatea a fost adăugată.");
 };
 $("clearBtn").onclick=()=>{if(confirm("Ștergi definitiv istoricul salvat pe acest dispozitiv?")){entries=[];save();render();}};
-$("exportBtn").onclick=()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho- assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
+$("exportBtn").onclick=()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho-assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
 render();tick=setInterval(render,1000);
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
