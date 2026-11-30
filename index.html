@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tacho Assistant">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Tacho Assistant</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--muted:#9aabc2;--line:#26364d;--green:#43d19e;--amber:#ffc66d;--red:#ff7777}
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(180deg,#101b2c,var(--bg) 42%);color:#f4f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+    header{padding:18px 2px 14px;display:flex;justify-content:space-between;align-items:center} h1{font-size:21px;margin:0;letter-spacing:.2px} .sub{color:var(--muted);font-size:12px;margin-top:4px}
+    .pill{border:1px solid #285e50;color:var(--green);border-radius:99px;padding:6px 10px;font-size:11px}
+    .hero,.card{background:rgba(19,30,48,.96);border:1px solid var(--line);border-radius:19px;padding:17px;margin:10px 0}
+    .hero small,.muted{color:var(--muted)} .hero-time{font-size:42px;font-weight:750;letter-spacing:1px;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+    .activity{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.activity button,.actions button,.primary{border:1px solid #344963;background:#1a2a40;color:#f4f7fb;border-radius:12px;padding:11px 13px;font-weight:650}
+    button:active{transform:scale(.98)} button.selected,.primary{background:#176b54;border-color:#238c6c}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#0e1929;border-radius:13px;padding:12px}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:20px;margin-top:5px;font-variant-numeric:tabular-nums}
+    h2{font-size:16px;margin:0 0 13px}.row{display:flex;justify-content:space-between;gap:10px;margin:9px 0;font-size:14px}.bar{height:7px;background:#26364d;border-radius:9px;overflow:hidden;margin-top:7px}.bar i{display:block;height:100%;background:var(--green);width:0}
+    label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}input,select{width:100%;padding:12px;border-radius:11px;border:1px solid #344963;background:#0b1626;color:#fff;font:inherit}
+    .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+    .notice{font-size:12px;line-height:1.45;color:#c5d0df;background:#17263a;border-radius:12px;padding:12px;margin-top:12px}
+    .log{border-top:1px solid var(--line);padding:10px 0;font-size:13px;display:flex;justify-content:space-between;gap:8px}.log:first-of-type{border:0}.danger{color:var(--red)}.ok{color:var(--green)}
+    nav{display:flex;gap:8px;margin:12px 0}nav button{flex:1;background:transparent;border:1px solid var(--line);color:#cbd6e5;border-radius:11px;padding:10px 4px}nav button.active{background:#1b2b42;color:#fff;border-color:#45617f}
+    .hidden{display:none!important} footer{text-align:center;color:#71839b;font-size:11px;padding:16px 8px}
+  </style>
+</head>
+<body>
+<header><div><h1>🚛 Tacho Assistant</h1><div class="sub">Asistent personal pentru timpii de lucru</div></div><span class="pill" id="status">PREGĂTIT</span></header>
+<section class="hero">
+  <small id="activityLabel">Activitate curentă: odihnă / oprit</small>
+  <div class="hero-time" id="clock">00:00:00</div>
+  <small id="since">Cronometrul nu este pornit</small>
+  <div class="activity">
+    <button data-activity="driving">🚚 Condus</button>
+    <button data-activity="other">🔧 Alte activități</button>
+    <button data-activity="availability">◷ Disponibilitate</button>
+    <button data-activity="rest">🛏️ Pauză / odihnă</button>
+  </div>
+  <div class="actions"><button id="stopBtn">Oprește / înregistrează</button></div>
+</section>
+<nav><button class="active" data-tab="dashboard">Panou</button><button data-tab="manual">Introducere</button><button data-tab="history">Istoric</button></nav>
+<main id="dashboard">
+  <section class="card"><h2>Limite de conducere – estimare</h2>
+    <div class="grid">
+      <div class="metric"><span>Conducere azi</span><strong id="daily">00:00</strong><span>din 09:00 standard</span></div>
+      <div class="metric"><span>Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56:00</span></div>
+      <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90:00</span></div>
+      <div class="metric"><span>Pauză după condus</span><strong id="breakDue">00:00</strong><span>până la pragul de 4:30</span></div>
+    </div>
+    <div class="notice">Valorile sunt calculate numai din activitățile înregistrate în această aplicație. Verifică întotdeauna tahograful și documentele oficiale.</div>
+  </section>
+  <section class="card"><h2>Progres limite</h2>
+    <div class="row"><span>Limită zilnică standard</span><b id="dailyPct">0%</b></div><div class="bar"><i id="dailyBar"></i></div>
+    <div class="row"><span>Limită săptămânală</span><b id="weeklyPct">0%</b></div><div class="bar"><i id="weeklyBar"></i></div>
+    <div class="row"><span>Limită pe două săptămâni</span><b id="fortnightPct">0%</b></div><div class="bar"><i id="fortnightBar"></i></div>
+  </section>
+</main>
+<main id="manual" class="hidden">
+  <section class="card"><h2>Adaugă o activitate încheiată</h2>
+    <div class="formgrid">
+      <div><label for="kind">Tip activitate</label><select id="kind"><option value="driving">Condus</option><option value="other">Alte activități</option><option value="availability">Disponibilitate</option><option value="rest">Pauză / odihnă</option></select></div>
+      <div><label for="date">Data</label><input id="date" type="date"></div>
+      <div><label for="start">Ora început</label><input id="start" type="time" value="08:00"></div>
+      <div><label for="end">Ora sfârșit</label><input id="end" type="time" value="09:00"></div>
+    </div>
+    <label for="note">Notiță (opțional)</label><input id="note" type="text" placeholder="Ex.: cursă, rampă, pauză">
+    <div class="actions"><button class="primary" id="addEntry">Adaugă în istoric</button></div>
+    <div class="notice">Introdu intervalele conform înregistrărilor reale. Pentru intervale care trec de miezul nopții, ora de sfârșit este interpretată ca fiind în ziua următoare.</div>
+  </section>
+</main>
+<main id="history" class="hidden">
+  <section class="card"><h2>Istoric activități</h2><div class="actions"><button id="exportBtn">Exportă CSV</button><button id="clearBtn">Șterge istoricul</button></div><div id="entries" style="margin-top:12px"></div></section>
+</main>
+<footer>Instrument orientativ, nu înlocuiește tahograful omologat, cardul conducătorului sau verificarea legislației aplicabile.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const labels={driving:"Condus",other:"Alte activități",availability:"Disponibilitate",rest:"Pauză / odihnă"};
+let entries=JSON.parse(localStorage.getItem("tachoEntries")||"[]");
+let active=JSON.parse(localStorage.getItem("tachoActive")||"null");
+let tick=null;
+const pad=n=>String(n).padStart(2,"0");
+const fmt=s=>{s=Math.max(0,Math.floor(s));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
+const mins=s=>`${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}`;
+function save(){localStorage.setItem("tachoEntries",JSON.stringify(entries));localStorage.setItem("tachoActive",JSON.stringify(active));}
+function allEntries(){let a=[...entries];if(active){a.push({type:active.type,start:active.start,end:Date.now(),live:true});}return a;}
+function duration(e){return Math.max(0,(e.end-e.start)/1000);}
+function startActivity(type){if(active){if(!confirm("Activitatea curentă va fi încheiată și înregistrată. Continui?"))return;stopActivity(false);}active={type,start:Date.now()};save();render();}
+function stopActivity(ask=true){if(!active)return;if(ask&&!confirm("Înregistrezi încheierea activității curente?"))return;entries.push({type:active.type,start:active.start,end:Date.now(),note:"Cronometru"});active=null;save();render();}
+function dayStart(d){let x=new Date(d);x.setHours(0,0,0,0);return x.getTime();}
+function mondayStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime();}
+function sumBetween(list,from,to,type){return list.filter(e=>e.type===type&&e.end>from&&e.start<to).reduce((s,e)=>s+Math.max(0,Math.min(e.end,to)-Math.max(e.start,from))/1000,0);}
+function render(){
+  const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
+  const day=sumBetween(list,today,now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
+  $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
+  const recentDriving=list.filter(e=>e.type==="driving").sort((a,b)=>b.end-a.end);
+  // Current continuous driving counter is an estimate based on recorded activity sequence since latest rest/availability/other activity.
+  let continuous=0;
+  for(let i=list.length-1;i>=0;i--){let e=list[i];if(e.type==="rest"||e.type==="availability"||e.type==="other")break;if(e.type==="driving")continuous+=duration(e);}
+  $("breakDue").textContent=mins(Math.max(0,4.5*3600-continuous));
+  [["daily",day,9*3600],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";});
+  $("clock").textContent=active?fmt((now-active.start)/1000):"00:00:00";
+  $("activityLabel").textContent=active?"Activitate curentă: "+labels[active.type]:"Activitate curentă: odihnă / oprit";
+  $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
+  $("status").textContent=active?"CRONOMETRU ACTIV":"PREGĂTIT";
+  document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity));
+  $("entries").innerHTML=entries.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"})}</span>${e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><b>${mins(duration(e))}</b></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity)));
+$("stopBtn").onclick=()=>stopActivity();
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));["dashboard","manual","history"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab));});
+$("date").value=new Date().toISOString().slice(0,10);
+$("addEntry").onclick=()=>{
+ const date=$("date").value, st=$("start").value,en=$("end").value;if(!date||!st||!en){alert("Completează data și orele.");return;}
+ let start=new Date(`${date}T${st}`).getTime(),end=new Date(`${date}T${en}`).getTime();if(end<=start)end+=86400000;
+ if(end>Date.now()+60000){alert("Ora de sfârșit nu poate fi în viitor.");return;}
+ entries.push({type:$("kind").value,start,end,note:$("note").value.trim()});save();$("note").value="";render();alert("Activitatea a fost adăugată.");
+};
+$("clearBtn").onclick=()=>{if(confirm("Ștergi definitiv istoricul salvat pe acest dispozitiv?")){entries=[];save();render();}};
+$("exportBtn").onclick=()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho- assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
+render();tick=setInterval(render,1000);
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body></html>
