@@ -52,7 +52,7 @@
       <div class="metric"><span id="weekLabel">Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56 ore</span></div>
       <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90 ore</span></div>
       <div class="metric"><span>Până la pauză</span><strong id="breakDue">00:00</strong><span id="breakNote">până la pragul de 4:30</span></div>
-      <div class="metric"><span>Amplitudine</span><strong id="amp">00:00</strong><span id="ampNote"></span></div>
+      <div class="metric"><span>Amplitudine</span><strong id="amp">00:00</strong><span id="ampNote"></span><span id="ampEnd" style="display:block;margin-top:6px"></span></div>
       <div class="metric"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
       <div class="metric" style="grid-column:1/-1"><span>Compensare odihnă săptămânală redusă</span><strong id="comp">—</strong><span id="compNote"></span></div>
       <div class="metric" style="grid-column:1/-1"><span>Două săptămâni consecutive</span><strong id="two">—</strong><span id="twoNote"></span></div>
@@ -175,12 +175,12 @@ function breakState(list){
 }
 function dayAmplitude(list,now){
   const w=list.filter(e=>e.type!=="rest").sort((a,b)=>a.start-b.start);
-  if(!w.length)return {ms:0,st:"idle"};
+  if(!w.length)return {ms:0,st:"idle",start:0};
   let start=w[0].start,end=w[0].end;
   for(let i=1;i<w.length;i++){if(w[i].start-end>=9*3600000){start=w[i].start;end=w[i].end;}else end=Math.max(end,w[i].end);}
-  if(now-end>=9*3600000)return {ms:0,st:"idle"};
+  if(now-end>=9*3600000)return {ms:0,st:"idle",start:0};
   const live=list.find(e=>e.live);
-  return live?{ms:now-start,st:"run"}:{ms:end-start,st:"stop"};
+  return live?{ms:now-start,st:"run",start}:{ms:end-start,st:"stop",start};
 }
 const GAP_ASK_MIN=15;
 function askGap(){
@@ -218,6 +218,8 @@ function render(){
   const red=reducedUsed(list,wr?wr.end:week),amp=dayAmplitude(list,now),elapsed=amp.ms,ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
   $("amp").textContent=mins(elapsed/1000);$("amp").style.color=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"";
   $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}${amp.st==="stop"?" · oprit":""}`;
+  const fx=x=>{const d=new Date(x);return d.toDateString()===new Date(now).toDateString()?d.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):d.toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});};
+  $("ampEnd").textContent=amp.start?`Final program: ${fx(amp.start+13*3600000)} (13 h) · ${red<3?fx(amp.start+15*3600000)+" (15 h)":"15 h indisponibil"}`:"Final program: după prima activitate";
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
   const bs=breakState(list),continuous=bs.cont;
   $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";$("breakNote").textContent=bs.pend&&continuous>0?(continuous<4.5*3600?`15 min făcute · pauza de 30 min în maxim ${minsUp(4.5*3600-continuous)}`:"15 min făcute · fă pauza de 30 min acum"):"până la pragul de 4:30";
