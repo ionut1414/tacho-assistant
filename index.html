@@ -41,7 +41,7 @@
     <button data-activity="availability">◷ Disponibilitate</button>
     <button data-activity="rest">🛏️ Pauză / odihnă</button>
   </div>
-  <div class="actions"><button id="stopBtn">Oprește / înregistrează</button></div>
+  <div class="actions"><button id="stopBtn">Oprește și salvează</button></div>
 </section>
 <nav><button class="active" data-tab="dashboard">Panou</button><button data-tab="manual">Introducere</button><button data-tab="history">Istoric</button></nav>
 <main id="dashboard">
@@ -173,6 +173,15 @@ function breakState(list){
   }
   return {cont,pend};
 }
+function dayAmplitude(list,now){
+  const w=list.filter(e=>e.type!=="rest").sort((a,b)=>a.start-b.start);
+  if(!w.length)return {ms:0,st:"idle"};
+  let start=w[0].start,end=w[0].end;
+  for(let i=1;i<w.length;i++){if(w[i].start-end>=9*3600000){start=w[i].start;end=w[i].end;}else end=Math.max(end,w[i].end);}
+  if(now-end>=9*3600000)return {ms:0,st:"idle"};
+  const live=list.find(e=>e.live);
+  return live?{ms:now-start,st:"run"}:{ms:end-start,st:"stop"};
+}
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
   const runs=buildRuns(list), bnd=dailyBounds(runs,now), day=sumBetween(list,bnd[bnd.length-1],now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
@@ -189,9 +198,9 @@ function render(){
   else{$("comp").textContent="—";$("comp").style.color="";$("compNote").textContent="nicio compensare datorată";}
   if(wr){const left=(wr.end+144*3600000-now)/1000;$("weeklyRest").textContent=left>0?mins(left):"depășit";$("weeklyRest").style.color=left>0?"":"var(--red)";$("weeklyNote").textContent=`până la 6×24 h de la ultima odihnă (${Math.floor(wr.len/3600000)} h)`;}
   else{$("weeklyRest").textContent="—";$("weeklyNote").textContent="nicio odihnă de 24 h în istoric";}
-  const red=reducedUsed(list,wr?wr.end:week),elapsed=runs.length?now-bnd[bnd.length-1]:0,ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
+  const red=reducedUsed(list,wr?wr.end:week),amp=dayAmplitude(list,now),elapsed=amp.ms,ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
   $("amp").textContent=mins(elapsed/1000);$("amp").style.color=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"";
-  $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}`;
+  $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}${amp.st==="stop"?" · oprit":""}`;
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
   const bs=breakState(list),continuous=bs.cont;
   $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";$("breakNote").textContent=bs.pend&&continuous>0?(continuous<4.5*3600?`15 min făcute · pauza de 30 min în maxim ${minsUp(4.5*3600-continuous)}`:"15 min făcute · fă pauza de 30 min acum"):"până la pragul de 4:30";
