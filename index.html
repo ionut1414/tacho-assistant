@@ -26,7 +26,7 @@
     .notice{font-size:12px;line-height:1.45;color:#c5d0df;background:#17263a;border-radius:12px;padding:12px;margin-top:12px}
     .log{border-top:1px solid var(--line);padding:10px 0;font-size:13px;display:flex;justify-content:space-between;gap:8px}.log:first-of-type{border:0}.danger{color:var(--red)}.ok{color:var(--green)}
     nav{display:flex;gap:8px;margin:12px 0}nav button{flex:1;background:transparent;border:1px solid var(--line);color:#cbd6e5;border-radius:11px;padding:10px 4px}nav button.active{background:#1b2b42;color:#fff;border-color:#45617f}
-    .del{margin-top:8px;border:1px solid #5a3340;background:transparent;color:var(--red);border-radius:9px;padding:6px 10px;font-size:12px} .hidden{display:none!important} footer{text-align:center;color:#71839b;font-size:11px;padding:16px 8px}
+    .del{margin-top:8px;border:1px solid #5a3340;background:transparent;color:var(--red);border-radius:9px;padding:6px 10px;font-size:12px} .nb{border:1px solid #344963;background:#1a2a40;color:#f4f7fb;border-radius:10px;padding:8px 16px;font-weight:700}.nb:disabled{opacity:.3} nav{gap:4px} nav button{font-size:12px;padding:10px 2px} #report{display:none} @media print{body{background:#fff!important;padding:0!important} body>*:not(#report){display:none!important} #report{display:block!important;color:#000;font:12px -apple-system,sans-serif}} .hidden{display:none!important} footer{text-align:center;color:#71839b;font-size:11px;padding:16px 8px}
   </style>
 </head>
 <body>
@@ -39,12 +39,16 @@
     <button data-activity="driving">🚚 Condus</button>
     <button data-activity="other">🔧 Alte activități</button>
     <button data-activity="availability">◷ Disponibilitate</button>
-    <button data-activity="rest">🛏️ Pauză / odihnă</button>
+    <button data-activity="rest" data-sub="pause">☕ Pauză</button>
+    <button data-activity="rest" data-sub="rest">🛏️ Odihnă</button>
   </div>
   <div class="actions"><button id="stopBtn">Oprește și salvează</button></div>
 </section>
-<nav><button class="active" data-tab="dashboard">Panou</button><button data-tab="manual">Introducere</button><button data-tab="history">Istoric</button></nav>
+<nav><button class="active" data-tab="dashboard">Acum</button><button data-tab="weekview">Săpt.</button><button data-tab="manual">Adaugă</button><button data-tab="history">Istoric</button><button data-tab="settings">Setări</button></nav>
 <main id="dashboard">
+  <div id="alertBox" class="card hidden" style="border-color:#7a5a1f;color:var(--amber);font-weight:650"></div>
+  <section class="card"><div class="row" style="margin:0"><b style="color:#7fb0ff">Tură / amplitudine</b><b id="amp" style="font-size:24px;font-variant-numeric:tabular-nums">00:00</b></div><div class="bar" style="height:9px"><i id="ampBar"></i></div><div class="muted" style="font-size:12px;margin-top:8px" id="ampNote"></div><div class="muted" style="font-size:13px;margin-top:4px" id="ampEnd"></div></section>
+  <section class="card hidden" id="restCard"><h2 id="restHead">Alarmă odihnă</h2><div id="restRows"></div></section>
   <section class="card"><h2>Limite de conducere – estimare</h2>
     <div class="grid">
       <div id="gapBox" style="grid-column:1/-1;display:none"></div>
@@ -52,8 +56,9 @@
       <div class="metric"><span id="weekLabel">Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56 ore</span></div>
       <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90 ore</span></div>
       <div class="metric"><span>Până la pauză</span><strong id="breakDue">00:00</strong><span id="breakNote">până la pragul de 4:30</span></div>
-      <div class="metric"><span>Amplitudine</span><strong id="amp">00:00</strong><span id="ampNote"></span><span id="ampEnd" style="display:block;margin-top:6px"></span></div>
-      <div class="metric"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
+      <div class="metric"><span>Condus rămas azi</span><strong id="drvLeft">—</strong><span id="drvLeftNote"></span></div>
+      <div class="metric"><span>Condus + muncă azi</span><strong id="workTot">00:00</strong><span id="workNote"></span></div>
+      <div class="metric" style="grid-column:1/-1"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
       <div class="metric" style="grid-column:1/-1"><span>Compensare odihnă săptămânală redusă</span><strong id="comp">—</strong><span id="compNote"></span></div>
       <div class="metric" style="grid-column:1/-1"><span>Două săptămâni consecutive</span><strong id="two">—</strong><span id="twoNote"></span></div>
     </div>
@@ -64,6 +69,16 @@
     <div class="row"><span>Limită săptămânală</span><b id="weeklyPct">0%</b></div><div class="bar"><i id="weeklyBar"></i></div>
     <div class="row"><span>Limită pe două săptămâni</span><b id="fortnightPct">0%</b></div><div class="bar"><i id="fortnightBar"></i></div>
   </section>
+</main>
+<main id="weekview" class="hidden">
+  <section class="card"><div class="row" style="margin:0 0 12px;align-items:center"><button class="nb" id="wkPrev">‹</button><b id="wkLabel"></b><button class="nb" id="wkNext">›</button></div>
+    <div class="row"><span>Condus săptămânal</span><b id="wkDrive"></b></div><div class="bar"><i id="wkBar"></i></div><div id="wkCounters" style="margin-top:12px"></div><div class="actions"><button id="pdfBtn">Raport PDF (tipărește / salvează)</button></div></section>
+  <section class="card" id="wkDays"></section>
+</main>
+<main id="settings" class="hidden">
+  <section class="card"><h2>Profil și alerte</h2><div id="setForm1"></div></section>
+  <section class="card"><h2>Documente</h2><div id="setForm2"></div><div id="docStatus" class="notice"></div></section>
+  <section class="card"><div class="notice" style="margin:0">Alertele se văd și sună numai cât aplicația e deschisă. Pe iPhone, o aplicație web nu poate trimite notificări când e închisă.</div></section>
 </main>
 <main id="manual" class="hidden">
   <section class="card"><h2>Adaugă o activitate încheiată</h2>
@@ -82,21 +97,23 @@
   <section class="card"><h2>Istoric activități</h2><div class="actions"><button id="exportBtn">Exportă CSV</button><button id="importBtn">Importă CSV</button><button id="clearBtn">Șterge istoricul</button></div><input type="file" id="importFile" accept=".csv,text/csv" class="hidden"><div id="entries" style="margin-top:12px"></div></section>
 </main>
 <footer>Instrument orientativ, nu înlocuiește tahograful omologat, cardul conducătorului sau verificarea legislației aplicabile.</footer>
+<div id="report"></div>
 <script>
 const $=id=>document.getElementById(id);
 const labels={driving:"Condus",other:"Alte activități",availability:"Disponibilitate",rest:"Pauză / odihnă"};
 let entries=JSON.parse(localStorage.getItem("tachoEntries")||"[]");
 let active=JSON.parse(localStorage.getItem("tachoActive")||"null");
-let tick=null,histSig=null,gapSig=null;
+let tick=null,histSig=null,gapSig=null,wkOff=0;
+const lab=e=>e.type==="rest"?(e.sub==="pause"?"Pauză":e.sub==="rest"?"Odihnă":"Pauză / odihnă"):labels[e.type];
 const pad=n=>String(n).padStart(2,"0");
 const fmt=s=>{s=Math.max(0,Math.floor(s));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
 const mins=s=>`${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}`;
 const minsUp=s=>{const m=Math.ceil(s/60);return `${pad(Math.floor(m/60))}:${pad(m%60)}`};
 function save(){localStorage.setItem("tachoEntries",JSON.stringify(entries));localStorage.setItem("tachoActive",JSON.stringify(active));}
-function allEntries(){let a=[...entries];if(active){a.push({type:active.type,start:active.start,end:Date.now(),live:true});}return a;}
+function allEntries(){let a=[...entries];if(active){a.push({type:active.type,sub:active.sub,start:active.start,end:Date.now(),live:true});}return a;}
 function duration(e){return Math.max(0,(e.end-e.start)/1000);}
-function startActivity(type){if(active){if(!confirm("Activitatea curentă va fi încheiată și înregistrată. Continui?"))return;stopActivity(false);}active={type,start:Date.now()};save();render();}
-function stopActivity(ask=true){if(!active)return;if(ask&&!confirm("Înregistrezi încheierea activității curente?"))return;entries.push({type:active.type,start:active.start,end:Date.now(),note:"Cronometru"});active=null;save();render();}
+function startActivity(type,sub){if(active){if(!confirm("Activitatea curentă va fi încheiată și înregistrată. Continui?"))return;stopActivity(false);}active={type,sub,start:Date.now()};save();render();}
+function stopActivity(ask=true){if(!active)return;if(ask&&!confirm("Înregistrezi încheierea activității curente?"))return;entries.push({type:active.type,sub:active.sub,start:active.start,end:Date.now(),note:"Cronometru"});active=null;save();render();}
 function dayStart(d){let x=new Date(d);x.setHours(0,0,0,0);return x.getTime();}
 function mondayStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime();}
 function sumBetween(list,from,to,type){return list.filter(e=>e.type===type&&e.end>from&&e.start<to).reduce((s,e)=>s+Math.max(0,Math.min(e.end,to)-Math.max(e.start,from))/1000,0);}
@@ -199,6 +216,45 @@ function askGap(){
     save();o.remove();histSig=null;gapSig=null;render();};
   document.body.appendChild(o);
 }
+let settings=JSON.parse(localStorage.getItem("tachoSettings")||"{}"),prevB=false,prevD=false,ac=null;
+const SET1=[["name","Nume șofer","text"],["company","Firmă","text"],["plate","Nr. înmatriculare","text"],["breakMin","Alertă înainte de pauză (minute)","number",45],["dailyMin","Alertă înainte de limita zilnică (minute)","number",60]];
+const SET2=[["card","Card conducător — valabil până la","date"],["permis","Permis de conducere — valabil până la","date"],["atestat","Atestat profesional — valabil până la","date"],["download","Ultima descărcare a cardului (la 28 de zile)","date"]];
+function buildSettings(){[[SET1,"setForm1"],[SET2,"setForm2"]].forEach(([f,id])=>{$(id).innerHTML=f.map(([k,t,ty,d])=>`<label>${t}</label><input data-k="${k}" type="${ty}" value="${escapeHtml(settings[k]??d??"")}">`).join("")+(id==="setForm1"?`<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-k="alarms" ${settings.alarms!==false?"checked":""} style="width:auto">Sunet la alerte</label>`:"");});}
+document.addEventListener("change",ev=>{const k=ev.target.dataset&&ev.target.dataset.k;if(!k)return;settings[k]=ev.target.type==="checkbox"?ev.target.checked:ev.target.value;localStorage.setItem("tachoSettings",JSON.stringify(settings));render();});
+document.addEventListener("pointerdown",()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(e){}});
+function beep(){try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);g.gain.value=.15;o.frequency.value=880;o.start();o.stop(ac.currentTime+.35);}catch(e){}}
+function docInfo(now){const out=[];
+  [["card","Card conducător"],["permis","Permis"],["atestat","Atestat"]].forEach(([k,t])=>{if(!settings[k])return;const d=Math.floor((new Date(settings[k]+"T23:59:59")-now)/864e5);out.push({t,warn:d<=30,txt:d<0?"expirat":`expiră în ${d} zile`});});
+  if(settings.download){const d=28-Math.floor((now-new Date(settings.download+"T00:00:00"))/864e5);out.push({t:"Descărcare card",warn:d<=7,txt:d<0?`întârziată ${-d} zile`:`în ${d} zile`});}
+  return out;}
+function workState(list,since){let cont=0,tot=0;for(const r of buildRuns(list)){if(r.end<=since)continue;const d=(r.end-Math.max(r.start,since))/1000;if(r.type==="rest"){if(d>=900)cont=0;}else if(r.type!=="availability"){cont+=d;tot+=d;}}return {cont,tot};}
+function makeReport(){
+  const now=Date.now(),ws=addDays(mondayStart(now),7*wkOff),we=addDays(ws,7),list=allEntries().filter(e=>e.end>ws&&e.start<we).sort((a,b)=>a.start-b.start);
+  const f=x=>new Date(x).toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),tot={};
+  const rows=list.map(e=>{const k=lab(e);tot[k]=(tot[k]||0)+duration(e);return `<tr><td>${f(e.start)}</td><td>${f(e.end)}</td><td>${k}</td><td>${fmt(duration(e))}</td></tr>`}).join("");
+  $("report").innerHTML=`<h2>Raport activități — săpt. ${isoWeek(ws)} (${new Date(ws).toLocaleDateString("ro-RO")} – ${new Date(we-1).toLocaleDateString("ro-RO")})</h2><p>${escapeHtml(settings.name||"")} · ${escapeHtml(settings.company||"")} · ${escapeHtml(settings.plate||"")}</p><table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%"><tr><th>Început</th><th>Sfârșit</th><th>Activitate</th><th>Durată</th></tr>${rows}</table><p>${Object.entries(tot).map(([k,v])=>`${k}: ${mins(v)}`).join(" · ")}</p><p style="font-size:10px">Document orientativ, generat din Tacho Assistant. Nu înlocuiește tahograful.</p>`;
+  window.print();
+}
+function workWindows(list){const w=list.filter(e=>e.type!=="rest").sort((a,b)=>a.start-b.start),o=[];for(const e of w){const l=o[o.length-1];if(l&&e.start-l.end<9*3600000)l.end=Math.max(l.end,e.end);else o.push({start:e.start,end:e.end});}return o;}
+function renderWeek(list,now){
+  const ws=addDays(mondayStart(now),7*wkOff),we=addDays(ws,7),H3=3600,hm=3600000;
+  const fd=x=>new Date(x).toLocaleDateString("ro-RO",{day:"2-digit",month:"2-digit"});
+  $("wkLabel").textContent=`${fd(ws)} – ${fd(we-1)} · săpt. ${isoWeek(ws)}`;$("wkNext").disabled=wkOff>=0;
+  const drv=sumBetween(list,ws,Math.min(we,now),"driving"),two=sumBetween(list,addDays(ws,-7),Math.min(we,now),"driving");
+  $("wkDrive").textContent=`${mins(drv)} / 56 ore`;$("wkBar").style.width=Math.min(100,drv/(56*H3)*100)+"%";
+  const win=workWindows(list).filter(w=>w.start>=ws&&w.start<we),r9=restPeriods(list).filter(r=>!r.live&&r.end>=ws&&r.end<we&&r.len>=9*hm&&r.len<11*hm).length;
+  const e10=win.filter(w=>sumBetween(list,w.start,w.end,"driving")>9*H3).length,e15=win.filter(w=>w.end-w.start>13*hm).length;
+  const wr=weeklyRest(buildRuns(list)),left=wr?(wr.end+144*hm-now)/1000:null;
+  const cr=(t,v)=>`<div class="row"><span>${t}</span><b>${v}</b></div>`;
+  $("wkCounters").innerHTML=cr("Odihne zilnice reduse (9 h)",`${r9} / 3`)+cr("Zile prelungite (10 h)",`${e10} / 2`)+cr("Ture prelungite (15 h)",`${e15} / 3`)+cr("Condus 2 săptămâni",`${mins(two)} / 90 ore`)+(wkOff===0?cr("Termen odihnă săptămânală (144 h)",left===null?"—":left>0?"rămas "+mins(left):"depășit"):"");
+  const col={driving:"#43d19e",other:"#9aabc2",availability:"#a78bfa",pause:"#ffc66d",rest:"#4d8dff"},nm={driving:"Condus",other:"Muncă",availability:"Disponibil",pause:"Pauză",rest:"Odihnă"};
+  let h="";
+  for(let i=0;i<7;i++){const d0=addDays(ws,i),d1=addDays(d0,1),es=list.filter(e=>e.end>d0&&e.start<d1),tot={};let seg="";
+    for(const e of es){const k=e.type==="rest"?(e.sub||(duration(e)>=9*H3?"rest":"pause")):e.type,a=Math.max(e.start,d0),b=Math.min(e.end,d1);tot[k]=(tot[k]||0)+(b-a)/1000;seg+=`<div style="position:absolute;top:0;bottom:0;left:${(a-d0)/(d1-d0)*100}%;width:${Math.max(.4,(b-a)/(d1-d0)*100)}%;background:${col[k]}"></div>`;}
+    const chips=Object.keys(nm).filter(k=>tot[k]).map(k=>`<span style="color:${col[k]}">${nm[k]} ${mins(tot[k])}</span>`).join(" · ")||'<span class="muted">—</span>';
+    h+=`<div style="margin:10px 0"><b>${new Date(d0).toLocaleDateString("ro-RO",{weekday:"short",day:"2-digit",month:"2-digit"})}${dayStart(now)===d0?" · azi":""}</b><div style="position:relative;height:14px;background:#26364d;border-radius:7px;overflow:hidden;margin-top:5px">${seg}</div><div style="font-size:12px;margin-top:5px">${chips}</div></div>`;}
+  $("wkDays").innerHTML=h;
+}
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
   const runs=buildRuns(list), bnd=dailyBounds(runs,now), day=sumBetween(list,bnd[bnd.length-1],now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
@@ -218,6 +274,23 @@ function render(){
   const red=reducedUsed(list,wr?wr.end:week),amp=dayAmplitude(list,now),elapsed=amp.ms,ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
   $("amp").textContent=mins(elapsed/1000);$("amp").style.color=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"";
   $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}${amp.st==="stop"?" · oprit":""}`;
+  $("ampBar").style.width=Math.min(100,elapsed/(13*3600000)*100)+"%";$("ampBar").style.background=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"var(--green)";
+  $("drvLeft").textContent=minsUp(Math.max(0,dMax-day));$("drvLeftNote").textContent=`pauză în ${minsUp(Math.max(0,4.5*3600-continuous))}`;
+  const ws2=workState(list,bnd[bnd.length-1]);$("workTot").textContent=mins(ws2.tot);$("workNote").textContent=`fără pauză ${mins(ws2.cont)} / 6:00`;$("workTot").style.color=ws2.cont>=6*3600?"var(--red)":ws2.cont>5.5*3600?"var(--amber)":"";
+  const al=[],bm=+(settings.breakMin??45),dm=+(settings.dailyMin??60),bl=4.5*3600-continuous,dl=dMax-day,bA=continuous>0&&bl<=bm*60,dA=day>0&&dl<=dm*60,di=docInfo(now);
+  if(bA)al.push(bl>0?`Pauză în ${minsUp(bl)}`:"Pauză necesară acum");if(dA)al.push(dl>0?`Limita zilnică în ${minsUp(dl)}`:"Limita zilnică atinsă");
+  di.filter(x=>x.warn).forEach(x=>al.push(`${x.t}: ${x.txt}`));
+  if(settings.alarms!==false&&((bA&&!prevB)||(dA&&!prevD)))beep();prevB=bA;prevD=dA;
+  $("alertBox").classList.toggle("hidden",!al.length);$("alertBox").innerHTML=al.map(a=>"⚠ "+a).join("<br>");
+  $("docStatus").innerHTML=di.length?di.map(x=>`<div style="color:${x.warn?"var(--amber)":"inherit"}">${x.t}: ${x.txt}</div>`).join(""):"Completează datele de mai sus ca să primești avertizări.";
+  const rc=$("restCard");
+  if(active&&active.type==="rest"&&active.sub!=="pause"){
+    rc.classList.remove("hidden");const el=now-active.start,hm2=x=>new Date(x).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"});
+    const when=ms=>{const dd=Math.round((dayStart(ms)-dayStart(now))/864e5);return dd===0?hm2(ms):dd===1?"mâine "+hm2(ms):new Date(ms).toLocaleDateString("ro-RO",{day:"2-digit",month:"2-digit"})+" "+hm2(ms);};
+    $("restHead").textContent=`Odihnă din ${hm2(active.start)} · trecut ${mins(el/1000)}`;
+    $("restRows").innerHTML=[[9,"Zilnică redusă (9 h)"],[11,"Zilnică normală (11 h)"],[24,"Săptămânală redusă (24 h)"],[45,"Săptămânală regulată (45 h)"]].map(([h,t])=>{const left=h*3600000-el;return `<div class="row" style="align-items:center"><span>${t}<br><span class="muted" style="font-size:12px">${left>0?"mai ai "+minsUp(left/1000):"îndeplinită"}</span></span><b style="font-size:20px;color:${left>0?"#fff":"var(--green)"}">${when(active.start+h*3600000)}</b></div>`}).join("");
+  }else rc.classList.add("hidden");
+  if(!$("weekview").classList.contains("hidden"))renderWeek(list,now);
   const fx=x=>{const d=new Date(x);return d.toDateString()===new Date(now).toDateString()?d.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):d.toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});};
   $("ampEnd").textContent=amp.start?`Final program: ${fx(amp.start+13*3600000)} (13 h) · ${red<3?fx(amp.start+15*3600000)+" (15 h)":"15 h indisponibil"}`:"Final program: după prima activitate";
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
@@ -225,19 +298,20 @@ function render(){
   $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";$("breakNote").textContent=bs.pend&&continuous>0?(continuous<4.5*3600?`15 min făcute · pauza de 30 min în maxim ${minsUp(4.5*3600-continuous)}`:"15 min făcute · fă pauza de 30 min acum"):"până la pragul de 4:30";
   [["daily",day,dMax],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";$(id+"Bar").style.background=p>=100?"var(--red)":p>=85?"var(--amber)":"var(--green)";});
   $("clock").textContent=active?fmt((now-active.start)/1000):"00:00:00";
-  $("activityLabel").textContent=active?"Activitate curentă: "+labels[active.type]:"Activitate curentă: odihnă / oprit";
+  $("activityLabel").textContent=active?"Activitate curentă: "+lab(active):"Activitate curentă: odihnă / oprit";
   $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
   $("status").textContent=active?"CRONOMETRU ACTIV":"PREGĂTIT";
-  document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity));
+  document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity&&(active.sub||"")===(b.dataset.sub||"")));
   const sig=entries.length+"|"+entries.filter(e=>e.comp).length+"|"+(active?active.type+active.start:"");
-  if(sig!==histSig){histSig=sig;$("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><span style="text-align:right"><b${e.live?' id="liveDur"':''}>${fmt(duration(e))}</b>${e.live?"":`<br><button class="del" data-i="${entries.indexOf(e)}">Șterge</button>${e.type==="rest"&&duration(e)>=9*3600?`<br><button class="del cmp" data-i="${entries.indexOf(e)}">${e.comp?"✓ ":""}Compensare</button>`:""}`}</span></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';}
+  if(sig!==histSig){histSig=sig;$("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${lab(e)}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><span style="text-align:right"><b${e.live?' id="liveDur"':''}>${fmt(duration(e))}</b>${e.live?"":`<br><button class="del" data-i="${entries.indexOf(e)}">Șterge</button>${e.type==="rest"&&duration(e)>=9*3600?`<br><button class="del cmp" data-i="${entries.indexOf(e)}">${e.comp?"✓ ":""}Compensare</button>`:""}`}</span></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';}
   const ld=$("liveDur");if(ld&&active)ld.textContent=fmt((now-active.start)/1000);
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity)));
-$("entries").onclick=ev=>{const c=ev.target.closest(".cmp");if(c){const x=entries[+c.dataset.i];if(x){x.comp=!x.comp;save();render();}return;}const b=ev.target.closest(".del");if(!b)return;const i=+b.dataset.i,x=entries[i];if(!x||!confirm("Ștergi activitatea „"+labels[x.type]+"” din "+new Date(x.start).toLocaleString("ro-RO")+"?"))return;entries.splice(i,1);save();render();};
+document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity,b.dataset.sub)));
+$("entries").onclick=ev=>{const c=ev.target.closest(".cmp");if(c){const x=entries[+c.dataset.i];if(x){x.comp=!x.comp;save();render();}return;}const b=ev.target.closest(".del");if(!b)return;const i=+b.dataset.i,x=entries[i];if(!x||!confirm("Ștergi activitatea „"+lab(x)+"” din "+new Date(x.start).toLocaleString("ro-RO")+"?"))return;entries.splice(i,1);save();render();};
 $("stopBtn").onclick=()=>stopActivity();
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));["dashboard","manual","history"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab));});
+$("pdfBtn").onclick=makeReport;$("wkPrev").onclick=()=>{wkOff--;render();};$("wkNext").onclick=()=>{if(wkOff<0)wkOff++;render();};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));["dashboard","weekview","manual","history","settings"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab));render();});
 $("date").value=new Date().toISOString().slice(0,10);
 $("addEntry").onclick=()=>{
  const date=$("date").value, st=$("start").value,en=$("end").value;if(!date||!st||!en){alert("Completează data și orele.");return;}
@@ -255,7 +329,7 @@ $("importFile").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;cons
   rows.slice(1).forEach(r=>{const type=rev[r[0]],st=Date.parse(r[1]),en=Date.parse(r[2]);if(!type||isNaN(st)||isNaN(en)||en<=st||entries.some(e=>e.type===type&&e.start===st&&e.end===en))return;entries.push({type,start:st,end:en,note:r[4]||""});n++;});
   save();render();ev.target.value="";alert(n+" activități importate.");};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-render();tick=setInterval(render,1000);
+buildSettings();render();tick=setInterval(render,1000);
 askGap();document.addEventListener("visibilitychange",()=>{if(!document.hidden)askGap();});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
