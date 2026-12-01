@@ -47,11 +47,15 @@
 <main id="dashboard">
   <section class="card"><h2>Limite de conducere – estimare</h2>
     <div class="grid">
+      <div id="gapBox" style="grid-column:1/-1;display:none"></div>
       <div class="metric"><span>Conducere zilnică</span><strong id="daily">00:00</strong><span id="dailyNote">din 09:00</span></div>
-      <div class="metric"><span>Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56:00</span></div>
+      <div class="metric"><span id="weekLabel">Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56:00</span></div>
       <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90:00</span></div>
-      <div class="metric"><span>Pauză după condus</span><strong id="breakDue">00:00</strong><span>până la pragul de 4:30</span></div>
-      <div class="metric" style="grid-column:1/-1"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
+      <div class="metric"><span>Pauză după condus</span><strong id="breakDue">00:00</strong><span id="breakNote">până la pragul de 4:30</span></div>
+      <div class="metric"><span>Amplitudine</span><strong id="amp">00:00</strong><span id="ampNote"></span></div>
+      <div class="metric"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
+      <div class="metric" style="grid-column:1/-1"><span>Compensare odihnă săptămânală redusă</span><strong id="comp">—</strong><span id="compNote"></span></div>
+      <div class="metric" style="grid-column:1/-1"><span>Două săptămâni consecutive</span><strong id="two">—</strong><span id="twoNote"></span></div>
     </div>
     <div class="notice">Valorile sunt calculate numai din activitățile înregistrate în această aplicație. Verifică întotdeauna tahograful și documentele oficiale. Conducerea zilnică se numără de la ultima odihnă de cel puțin 9 h; o pauză de 9 h fără nicio înregistrare se socotește odihnă.</div>
   </section>
@@ -83,7 +87,7 @@ const $=id=>document.getElementById(id);
 const labels={driving:"Condus",other:"Alte activități",availability:"Disponibilitate",rest:"Pauză / odihnă"};
 let entries=JSON.parse(localStorage.getItem("tachoEntries")||"[]");
 let active=JSON.parse(localStorage.getItem("tachoActive")||"null");
-let tick=null,histSig=null;
+let tick=null,histSig=null,gapSig=null;
 const pad=n=>String(n).padStart(2,"0");
 const fmt=s=>{s=Math.max(0,Math.floor(s));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
 const mins=s=>`${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}`;
@@ -105,29 +109,58 @@ function buildRuns(list){
   }
   return runs;
 }
-function dailyBounds(runs,now){
-  const NINE=9*3600000,b=[runs.length?runs[0].start:0];let maxEnd=-Infinity;
-  for(const r of runs){
-    if(maxEnd>-Infinity&&r.start-maxEnd>=NINE)b.push(r.start);
-    if(r.type==="rest"&&duration(r)>=NINE/1000)b.push(r.end);
-    maxEnd=Math.max(maxEnd,r.end);
+function restPeriods(list){
+  const o=[];
+  for(const e of list.filter(e=>e.type==="rest").sort((a,b)=>a.start-b.start)){
+    const l=o[o.length-1];
+    if(l&&e.start-l.end<=60000){l.end=Math.max(l.end,e.end);l.comp=l.comp||!!e.comp;l.live=l.live||!!e.live;}
+    else o.push({start:e.start,end:e.end,comp:!!e.comp,live:!!e.live});
   }
-  if(maxEnd>-Infinity&&now-maxEnd>=NINE)b.push(now);
+  return o.map(r=>({...r,len:r.end-r.start}));
+}
+function dailyBounds(runs,now){
+  const b=[runs.length?runs[0].start:0];
+  for(const r of runs)if(r.type==="rest"&&duration(r)>=9*3600)b.push(r.end);
   return b.sort((x,y)=>x-y);
 }
 function extUsed(list,b,week){let n=0;for(let k=0;k<b.length-1;k++)if(b[k]>=week&&b[k+1]>b[k]&&sumBetween(list,b[k],b[k+1],"driving")>9*3600)n++;return n;}
-function weeklyRest(runs,now){
-  const D=24*3600000;let best=null,maxEnd=-Infinity;
-  for(const r of runs){
-    if(maxEnd>-Infinity&&r.start-maxEnd>=D)best={end:r.start,len:r.start-maxEnd};
-    if(r.type==="rest"&&r.end-r.start>=D)best={end:r.end,len:r.end-r.start};
-    maxEnd=Math.max(maxEnd,r.end);
+function reducedUsed(list,since){
+  return restPeriods(list).filter(r=>!r.live&&r.end>=since&&r.len>=9*3600000&&r.len<11*3600000).length;
+}
+function isoWeek(ms){const d=new Date(ms);d.setHours(0,0,0,0);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7);}
+function addDays(ms,n){const d=new Date(ms);d.setDate(d.getDate()+n);return d.getTime();}
+function compensation(list){
+  const H=3600000,all=restPeriods(list).filter(r=>!r.live),defs=[];
+  for(const r of all)if(r.len>=24*H&&r.len<45*H)defs.push({need:45*H-r.len,due:addDays(mondayStart(r.start),28),from:r.end,wk:isoWeek(r.start)});
+  for(const r of all){
+    let x=r.len>=45*H?r.len-45*H:(r.len>=9*H&&r.len<24*H&&r.comp)?r.len-11*H:0;
+    for(const d of defs){if(x<=0)break;if(d.need>0&&r.start>=d.from&&r.end<=d.due){const t=Math.min(x,d.need);d.need-=t;x-=t;}}
   }
-  if(maxEnd>-Infinity&&now-maxEnd>=D)best={end:now,len:now-maxEnd};
+  const o=defs.filter(d=>d.need>0);
+  return {total:o.reduce((a,d)=>a+d.need,0),due:o.length?o[0].due:0,wk:o.length?o[0].wk:0};
+}
+function weeklyRest(runs){
+  let best=null;
+  for(const r of runs)if(r.type==="rest"&&r.end-r.start>=24*3600000)best={end:r.end,len:r.end-r.start};
   return best;
 }
+function findGaps(list,now,ign){
+  const o=[];let maxEnd=-Infinity;
+  for(const e of list.slice().sort((a,b)=>a.start-b.start)){
+    if(maxEnd>-Infinity&&e.start-maxEnd>=9*3600000&&!ign.includes(maxEnd))o.push({start:maxEnd,end:e.start});
+    maxEnd=Math.max(maxEnd,e.end);
+  }
+  if(maxEnd>-Infinity&&now-maxEnd>=9*3600000&&!ign.includes(maxEnd))o.push({start:maxEnd,end:now,trailing:true});
+  return o;
+}
+function twoWeekCheck(list,now){
+  const W=mondayStart(now),P=addDays(W,-7),N=addDays(W,7);
+  const rs=restPeriods(list).filter(r=>r.len>=24*3600000&&r.start<N&&r.end>P);
+  return {n24:rs.length,n45:rs.filter(r=>r.len>=45*3600000).length,pw:isoWeek(P),cw:isoWeek(W)};
+}
 function parseCsv(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===","){r.push(c);c=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&t[i+1]==="\n")i++;r.push(c);rows.push(r);r=[];c=""}else c+=ch}if(c!==""||r.length){r.push(c);rows.push(r)}return rows}
-function continuousDriving(list){
+function continuousDriving(list){return breakState(list).cont}
+function breakState(list){
   const runs=buildRuns(list);
   let cont=0,pend=false;
   for(const r of runs){
@@ -138,32 +171,43 @@ function continuousDriving(list){
       else if(d>=900&&cont>0)pend=true;
     }
   }
-  return cont;
+  return {cont,pend};
 }
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
   const runs=buildRuns(list), bnd=dailyBounds(runs,now), day=sumBetween(list,bnd[bnd.length-1],now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
   const prev=extUsed(list,bnd,week),curExt=day>9*3600,tot=prev+(curExt?1:0),over=tot>2,dMax=(curExt&&!over)?10*3600:9*3600;
   $("dailyNote").textContent=`din ${mins(dMax)} · prelungiri ${Math.min(tot,2)}/2${over?" – depășit":""}`;
-  const wr=weeklyRest(runs,now);
+  const wr=weeklyRest(runs),cp=compensation(list),tw=twoWeekCheck(list,now),twOk=tw.n24>=2&&tw.n45>=1;
+  $("two").textContent=twOk?"OK":"Lipsește";$("two").style.color=twOk?"var(--green)":"var(--amber)";
+  $("twoNote").textContent=`săpt. ${tw.pw}–${tw.cw}: ${tw.n45} regulată(e) ≥45 h, ${tw.n24-tw.n45} redusă(e) ≥24 h`+(twOk?"":(tw.n45===0?" · trebuie o odihnă regulată de 45 h":" · trebuie încă o odihnă de 24 h")+" până duminică 24:00");
+  let ign=[];try{ign=JSON.parse(localStorage.getItem("tacho-ign")||"[]")}catch(e){}
+  const gp=findGaps(list,now,ign),gsig=gp.map(g=>g.start+":"+Math.floor((g.end-g.start)/36e5)).join("|"),fdt=m=>new Date(m).toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  if(gsig!==gapSig){gapSig=gsig;const box=$("gapBox");box.style.display=gp.length?"":"none";box.innerHTML=gp.map(g=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px"><b>Fără înregistrări ${fdt(g.start)} → ${g.trailing?"acum":fdt(g.end)} (${Math.floor((g.end-g.start)/36e5)} h)</b><br><button class="del gapRest" data-s="${g.start}" data-e="${g.end}" data-t="${g.trailing?1:0}">A fost odihnă</button> <button class="del gapIgn" data-s="${g.start}">Ignoră</button></div>`).join("");}
+  $("weekLabel").textContent="Conducere săptămâna "+isoWeek(now);
+  if(cp.total>0){const late=now>cp.due;$("comp").textContent=mins(cp.total/1000);$("comp").style.color=late?"var(--red)":"var(--amber)";$("compNote").textContent=`redusă în săpt. ${cp.wk} · de compensat până la sfârșitul săpt. ${isoWeek(cp.due-1)} (${new Date(cp.due-1).toLocaleDateString("ro-RO")})${late?" – depășit":""}`;}
+  else{$("comp").textContent="—";$("comp").style.color="";$("compNote").textContent="nicio compensare datorată";}
   if(wr){const left=(wr.end+144*3600000-now)/1000;$("weeklyRest").textContent=left>0?mins(left):"depășit";$("weeklyRest").style.color=left>0?"":"var(--red)";$("weeklyNote").textContent=`până la 6×24 h de la ultima odihnă (${Math.floor(wr.len/3600000)} h)`;}
   else{$("weeklyRest").textContent="—";$("weeklyNote").textContent="nicio odihnă de 24 h în istoric";}
+  const red=reducedUsed(list,wr?wr.end:week),elapsed=now-bnd[bnd.length-1],ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
+  $("amp").textContent=mins(elapsed/1000);$("amp").style.color=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"";
+  $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}`;
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
-  const continuous=continuousDriving(list);
-  $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";
+  const bs=breakState(list),continuous=bs.cont;
+  $("breakDue").textContent=minsUp(Math.max(0,4.5*3600-continuous));$("breakDue").style.color=continuous>=4.5*3600?"var(--red)":"";$("breakNote").textContent=bs.pend&&continuous>0?(continuous<4.5*3600?`15 min făcute · pauza de 30 min în maxim ${minsUp(4.5*3600-continuous)}`:"15 min făcute · fă pauza de 30 min acum"):"până la pragul de 4:30";
   [["daily",day,dMax],["weekly",wk,56*3600],["fortnight",fn,90*3600]].forEach(([id,v,max])=>{let p=Math.min(100,Math.round(v/max*100));$(id+"Pct").textContent=p+"%";$(id+"Bar").style.width=p+"%";$(id+"Bar").style.background=p>=100?"var(--red)":p>=85?"var(--amber)":"var(--green)";});
   $("clock").textContent=active?fmt((now-active.start)/1000):"00:00:00";
   $("activityLabel").textContent=active?"Activitate curentă: "+labels[active.type]:"Activitate curentă: odihnă / oprit";
   $("since").textContent=active?"Început: "+new Date(active.start).toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}):"Cronometrul nu este pornit";
   $("status").textContent=active?"CRONOMETRU ACTIV":"PREGĂTIT";
   document.querySelectorAll("[data-activity]").forEach(b=>b.classList.toggle("selected",!!active&&active.type===b.dataset.activity));
-  const sig=entries.length+"|"+(active?active.type+active.start:"");
-  if(sig!==histSig){histSig=sig;$("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><span style="text-align:right"><b${e.live?' id="liveDur"':''}>${fmt(duration(e))}</b>${e.live?"":`<br><button class="del" data-i="${entries.indexOf(e)}">Șterge</button>`}</span></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';}
+  const sig=entries.length+"|"+entries.filter(e=>e.comp).length+"|"+(active?active.type+active.start:"");
+  if(sig!==histSig){histSig=sig;$("entries").innerHTML=list.slice().sort((a,b)=>b.start-a.start).map(e=>`<div class="log"><span><b>${labels[e.type]}</b><br><span class="muted">${new Date(e.start).toLocaleString("ro-RO")} – ${new Date(e.end).toLocaleTimeString("ro-RO")}</span>${e.live?'<br><span class="ok">în desfășurare</span>':e.note?`<br><span class="muted">${escapeHtml(e.note)}</span>`:""}</span><span style="text-align:right"><b${e.live?' id="liveDur"':''}>${fmt(duration(e))}</b>${e.live?"":`<br><button class="del" data-i="${entries.indexOf(e)}">Șterge</button>${e.type==="rest"&&duration(e)>=9*3600?`<br><button class="del cmp" data-i="${entries.indexOf(e)}">${e.comp?"✓ ":""}Compensare</button>`:""}`}</span></div>`).join("")||'<p class="muted">Nu există activități înregistrate.</p>';}
   const ld=$("liveDur");if(ld&&active)ld.textContent=fmt((now-active.start)/1000);
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 document.querySelectorAll("[data-activity]").forEach(b=>b.addEventListener("click",()=>startActivity(b.dataset.activity)));
-$("entries").onclick=ev=>{const b=ev.target.closest(".del");if(!b)return;const i=+b.dataset.i,x=entries[i];if(!x||!confirm("Ștergi activitatea „"+labels[x.type]+"” din "+new Date(x.start).toLocaleString("ro-RO")+"?"))return;entries.splice(i,1);save();render();};
+$("entries").onclick=ev=>{const c=ev.target.closest(".cmp");if(c){const x=entries[+c.dataset.i];if(x){x.comp=!x.comp;save();render();}return;}const b=ev.target.closest(".del");if(!b)return;const i=+b.dataset.i,x=entries[i];if(!x||!confirm("Ștergi activitatea „"+labels[x.type]+"” din "+new Date(x.start).toLocaleString("ro-RO")+"?"))return;entries.splice(i,1);save();render();};
 $("stopBtn").onclick=()=>stopActivity();
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));["dashboard","manual","history"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab));});
 $("date").value=new Date().toISOString().slice(0,10);
@@ -175,6 +219,9 @@ $("addEntry").onclick=()=>{
 };
 $("clearBtn").onclick=()=>{if(confirm("Ștergi definitiv istoricul salvat pe acest dispozitiv?")){entries=[];save();render();}};
 $("exportBtn").onclick=async()=>{let rows=[["tip","inceput","sfarsit","durata_secunde","notita"],...entries.map(e=>[labels[e.type],new Date(e.start).toISOString(),new Date(e.end).toISOString(),Math.round(duration(e)),e.note||""])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");const file=new File(["\ufeff"+csv],"tacho-assistant-istoric.csv",{type:"text/csv"});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e.name==="AbortError")return;}}let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="tacho-assistant-istoric.csv";a.click();URL.revokeObjectURL(a.href);};
+$("gapBox").onclick=ev=>{const r=ev.target.closest(".gapRest"),g=ev.target.closest(".gapIgn");
+  if(r){entries.push({type:"rest",start:+r.dataset.s,end:r.dataset.t==="1"?Date.now():+r.dataset.e,note:"adăugat din interval fără înregistrări"});save();gapSig=null;histSig=null;render();}
+  else if(g){let a=[];try{a=JSON.parse(localStorage.getItem("tacho-ign")||"[]")}catch(e){}a.push(+g.dataset.s);try{localStorage.setItem("tacho-ign",JSON.stringify(a))}catch(e){}gapSig=null;render();}};
 $("importBtn").onclick=()=>$("importFile").click();
 $("importFile").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const rows=parseCsv((await f.text()).replace(/^\ufeff/,"")),rev=Object.fromEntries(Object.entries(labels).map(([k,v])=>[v,k]));let n=0;
   rows.slice(1).forEach(r=>{const type=rev[r[0]],st=Date.parse(r[1]),en=Date.parse(r[2]);if(!type||isNaN(st)||isNaN(en)||en<=st||entries.some(e=>e.type===type&&e.start===st&&e.end===en))return;entries.push({type,start:st,end:en,note:r[4]||""});n++;});
