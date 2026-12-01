@@ -49,8 +49,8 @@
     <div class="grid">
       <div id="gapBox" style="grid-column:1/-1;display:none"></div>
       <div class="metric"><span>Conducere zilnică</span><strong id="daily">00:00</strong><span id="dailyNote">din 09:00</span></div>
-      <div class="metric"><span id="weekLabel">Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56:00</span></div>
-      <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90:00</span></div>
+      <div class="metric"><span id="weekLabel">Conducere săptămâna</span><strong id="weekly">00:00</strong><span>din 56 ore</span></div>
+      <div class="metric"><span>Conducere 2 săptămâni</span><strong id="fortnight">00:00</strong><span>din 90 ore</span></div>
       <div class="metric"><span>Până la pauză</span><strong id="breakDue">00:00</strong><span id="breakNote">până la pragul de 4:30</span></div>
       <div class="metric"><span>Amplitudine</span><strong id="amp">00:00</strong><span id="ampNote"></span></div>
       <div class="metric"><span>Până la odihna săptămânală</span><strong id="weeklyRest">—</strong><span id="weeklyNote"></span></div>
@@ -182,11 +182,28 @@ function dayAmplitude(list,now){
   const live=list.find(e=>e.live);
   return live?{ms:now-start,st:"run"}:{ms:end-start,st:"stop"};
 }
+const GAP_ASK_MIN=15;
+function askGap(){
+  if(active||!entries.length||document.getElementById("gapAsk"))return;
+  const last=Math.max(...entries.map(e=>e.end)),now=Date.now();
+  let asked=0;try{asked=+localStorage.getItem("tacho-ask")||0}catch(e){}
+  if(now-last<GAP_ASK_MIN*60000||asked===last)return;
+  const m=Math.round((now-last)/60000),dur=m>=60?Math.floor(m/60)+" h "+(m%60)+" min":m+" min";
+  const fdt=x=>new Date(x).toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  const o=document.createElement("div");o.id="gapAsk";
+  o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50";
+  o.innerHTML=`<div style="background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;max-width:420px;width:100%"><b>Între ${fdt(last)} și ${fdt(now)} (${dur}) ce ai făcut?</b><div style="display:grid;gap:8px;margin-top:12px">`+["rest","other","availability","driving"].map(t=>`<button class="del" style="font-size:15px;padding:12px;margin:0" data-t="${t}">${labels[t]}</button>`).join("")+`<button class="del" style="font-size:15px;padding:12px;margin:0;color:var(--muted);border-color:var(--line)" data-t="">Ignoră</button></div></div>`;
+  o.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;const t=b.dataset.t;
+    if(t)entries.push({type:t,start:last,end:Date.now(),note:"completat la deschidere"});
+    try{localStorage.setItem("tacho-ask",String(last))}catch(e){}
+    save();o.remove();histSig=null;gapSig=null;render();};
+  document.body.appendChild(o);
+}
 function render(){
   const now=Date.now(), list=allEntries(), today=dayStart(now), week=mondayStart(now), twoWeek=week-7*86400000;
   const runs=buildRuns(list), bnd=dailyBounds(runs,now), day=sumBetween(list,bnd[bnd.length-1],now,"driving"), wk=sumBetween(list,week,now,"driving"), fn=sumBetween(list,twoWeek,now,"driving");
   const prev=extUsed(list,bnd,week),curExt=day>9*3600,tot=prev+(curExt?1:0),over=tot>2,dMax=(curExt&&!over)?10*3600:9*3600;
-  $("dailyNote").textContent=`din ${mins(dMax)} · prelungiri ${Math.min(tot,2)}/2${over?" – depășit":""}`;
+  $("dailyNote").textContent=`din ${dMax/3600} ore · prelungiri ${Math.min(tot,2)}/2${over?" – depășit":""}`;
   const wr=weeklyRest(runs),cp=compensation(list),tw=twoWeekCheck(list,now),twOk=tw.n24>=2&&tw.n45>=1;
   $("two").textContent=!list.length?"—":twOk?"OK":"Lipsește";$("two").style.color=!list.length?"":twOk?"var(--green)":"var(--amber)";
   $("twoNote").textContent=!list.length?"fără istoric":`săpt. ${tw.pw}–${tw.cw}: ${tw.n45} regulată(e) ≥45 h, ${tw.n24-tw.n45} redusă(e) ≥24 h`+(twOk?"":(tw.n45===0?" · trebuie o odihnă regulată de 45 h":" · trebuie încă o odihnă de 24 h")+" până duminică 24:00");
@@ -237,6 +254,7 @@ $("importFile").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;cons
   save();render();ev.target.value="";alert(n+" activități importate.");};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 render();tick=setInterval(render,1000);
+askGap();document.addEventListener("visibilitychange",()=>{if(!document.hidden)askGap();});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
 </body></html>
