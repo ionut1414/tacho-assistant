@@ -179,17 +179,17 @@ function render(){
   const prev=extUsed(list,bnd,week),curExt=day>9*3600,tot=prev+(curExt?1:0),over=tot>2,dMax=(curExt&&!over)?10*3600:9*3600;
   $("dailyNote").textContent=`din ${mins(dMax)} · prelungiri ${Math.min(tot,2)}/2${over?" – depășit":""}`;
   const wr=weeklyRest(runs),cp=compensation(list),tw=twoWeekCheck(list,now),twOk=tw.n24>=2&&tw.n45>=1;
-  $("two").textContent=twOk?"OK":"Lipsește";$("two").style.color=twOk?"var(--green)":"var(--amber)";
-  $("twoNote").textContent=`săpt. ${tw.pw}–${tw.cw}: ${tw.n45} regulată(e) ≥45 h, ${tw.n24-tw.n45} redusă(e) ≥24 h`+(twOk?"":(tw.n45===0?" · trebuie o odihnă regulată de 45 h":" · trebuie încă o odihnă de 24 h")+" până duminică 24:00");
+  $("two").textContent=!list.length?"—":twOk?"OK":"Lipsește";$("two").style.color=!list.length?"":twOk?"var(--green)":"var(--amber)";
+  $("twoNote").textContent=!list.length?"fără istoric":`săpt. ${tw.pw}–${tw.cw}: ${tw.n45} regulată(e) ≥45 h, ${tw.n24-tw.n45} redusă(e) ≥24 h`+(twOk?"":(tw.n45===0?" · trebuie o odihnă regulată de 45 h":" · trebuie încă o odihnă de 24 h")+" până duminică 24:00");
   let ign=[];try{ign=JSON.parse(localStorage.getItem("tacho-ign")||"[]")}catch(e){}
   const gp=findGaps(list,now,ign),gsig=gp.map(g=>g.start+":"+Math.floor((g.end-g.start)/36e5)).join("|"),fdt=m=>new Date(m).toLocaleString("ro-RO",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
   if(gsig!==gapSig){gapSig=gsig;const box=$("gapBox");box.style.display=gp.length?"":"none";box.innerHTML=gp.map(g=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px"><b>Fără înregistrări ${fdt(g.start)} → ${g.trailing?"acum":fdt(g.end)} (${Math.floor((g.end-g.start)/36e5)} h)</b><br><button class="del gapRest" data-s="${g.start}" data-e="${g.end}" data-t="${g.trailing?1:0}">A fost odihnă</button> <button class="del gapIgn" data-s="${g.start}">Ignoră</button></div>`).join("");}
-  $("weekLabel").textContent="Conducere săptămâna "+isoWeek(now);
+  $("weekLabel").textContent="Conducere săpt. "+isoWeek(now);
   if(cp.total>0){const late=now>cp.due;$("comp").textContent=mins(cp.total/1000);$("comp").style.color=late?"var(--red)":"var(--amber)";$("compNote").textContent=`redusă în săpt. ${cp.wk} · de compensat până la sfârșitul săpt. ${isoWeek(cp.due-1)} (${new Date(cp.due-1).toLocaleDateString("ro-RO")})${late?" – depășit":""}`;}
   else{$("comp").textContent="—";$("comp").style.color="";$("compNote").textContent="nicio compensare datorată";}
   if(wr){const left=(wr.end+144*3600000-now)/1000;$("weeklyRest").textContent=left>0?mins(left):"depășit";$("weeklyRest").style.color=left>0?"":"var(--red)";$("weeklyNote").textContent=`până la 6×24 h de la ultima odihnă (${Math.floor(wr.len/3600000)} h)`;}
   else{$("weeklyRest").textContent="—";$("weeklyNote").textContent="nicio odihnă de 24 h în istoric";}
-  const red=reducedUsed(list,wr?wr.end:week),elapsed=now-bnd[bnd.length-1],ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
+  const red=reducedUsed(list,wr?wr.end:week),elapsed=runs.length?now-bnd[bnd.length-1]:0,ampMax=(elapsed>13*3600000&&red<3)?15*3600000:13*3600000,ampOver=elapsed>ampMax;
   $("amp").textContent=mins(elapsed/1000);$("amp").style.color=ampOver?"var(--red)":elapsed>13*3600000?"var(--amber)":"";
   $("ampNote").textContent=`13:00 · 15:00 ${red<3?"cu odihnă redusă":"indisponibil"} (${red}/3)${ampOver?" – depășit":elapsed>13*3600000?" – odihnă redusă":""}`;
   $("daily").textContent=mins(day);$("weekly").textContent=mins(wk);$("fortnight").textContent=mins(fn);
